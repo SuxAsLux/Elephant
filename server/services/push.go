@@ -51,6 +51,9 @@ type PushService struct {
 	client       *http.Client
 	allowPrivate bool
 
+	// vapid signs Web Push requests; nil when that is off (see webpush.go).
+	vapid *Vapid
+
 	// settle is how long to wait after a message before pinging, so the message
 	// is stored by the time the app fetches. minInterval spaces pings to one user.
 	settle      time.Duration
@@ -92,6 +95,7 @@ func NewPushService(allowPrivate bool) *PushService {
 		repo:         repository.NewPushRepository(),
 		client:       newPushClient(allowPrivate),
 		allowPrivate: allowPrivate,
+		vapid:        vapidFromEnv(),
 		settle:       time.Second,
 		minInterval:  5 * time.Second,
 		jitter:       PushJitter(),
@@ -99,6 +103,14 @@ func NewPushService(allowPrivate bool) *PushService {
 		queue:        make(chan pushJob, 1024),
 		state:        make(map[string]*pushState),
 	}
+}
+
+func vapidFromEnv() *Vapid {
+	v, err := NewVapid(env.VAPID_PRIVATE_KEY, env.VAPID_SUBJECT)
+	if err != nil {
+		log.Printf("push: Web Push is off: %v", err)
+	}
+	return v
 }
 
 // Start launches the workers that send pings. Call it once at startup.
@@ -212,7 +224,13 @@ func (p *PushService) deliver(job pushJob) {
 		return
 	}
 	for _, t := range targets {
-		gone, err := p.send(ctx, t.Endpoint, job.ttl)
+		var gone bool
+		var err error
+		if p.vapid != nil && t.P256dh != "" {
+			gone, err = p.sendWebPush(ctx, t.Endpoint, t.P256dh, t.Auth, job.ttl)
+		} else {
+			gone, err = p.send(ctx, t.Endpoint, job.ttl)
+		}
 		if gone {
 			// The distributor says this endpoint no longer exists (app
 			// uninstalled or unregistered). Stop pinging it.
@@ -239,7 +257,11 @@ func (p *PushService) send(ctx context.Context, endpoint string, ttl time.Durati
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("TTL", strconv.Itoa(int(ttl.Seconds())))
+	return p.do(req)
+}
 
+// do sends a ping's request. gone is true when it was answered 404 or 410.
+func (p *PushService) do(req *http.Request) (gone bool, err error) {
 	resp, err := p.client.Do(req)
 	if err != nil {
 		return false, scrubURLError(err)

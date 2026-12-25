@@ -39,6 +39,8 @@ String distributorLabel(String packageName) {
     'org.unifiedpush.distributor.sunup': 'Sunup',
     'org.unifiedpush.distributor.gotify': 'Gotify-UP',
     'org.unifiedpush.distributor.fcm': 'Embedded FCM',
+    // The distributor built into the app, which uses Google's push service.
+    'in.commandlinecoding.elephant': 'Google (built in)',
   };
   return known[packageName] ?? packageName;
 }
@@ -148,7 +150,7 @@ class PushService with WidgetsBindingObserver {
     await PushPrefs.setEnabled(true);
     await PushPrefs.clearLastNotified();
     status.value = PushStatus.registering;
-    await UnifiedPush.register(instance: _instance);
+    await _register();
     return PushEnableResult.ok;
   }
 
@@ -185,14 +187,32 @@ class PushService with WidgetsBindingObserver {
     status.value = PushStatus.registering;
     // Registering again gives us the current endpoint, which we re-send, so
     // the server has it even if it lost it.
-    await UnifiedPush.register(instance: _instance);
+    await _register();
+  }
+
+  /// Google's push service only works with the server's key. The last one is
+  /// kept, so a start without a connection registers the same way.
+  Future<void> _register() async {
+    String? key;
+    try {
+      key = await ApiService().pushKey();
+      await PushPrefs.setServerKey(key);
+    } catch (e) {
+      debugPrint("Couldn't get the server's push key: $e");
+      key = await PushPrefs.serverKey();
+    }
+    await UnifiedPush.register(instance: _instance, vapid: key);
   }
 
   Future<void> _onNewEndpoint(PushEndpoint endpoint, String instance) async {
     await PushPrefs.setEndpoint(endpoint.url);
     if (await AuthService().getToken() == null) return;
     try {
-      await ApiService().registerPushEndpoint(endpoint.url);
+      await ApiService().registerPushEndpoint(
+        endpoint.url,
+        p256dh: endpoint.pubKeySet?.pubKey,
+        auth: endpoint.pubKeySet?.auth,
+      );
       problem = null;
       status.value = PushStatus.active;
     } catch (e) {
@@ -211,7 +231,7 @@ class PushService with WidgetsBindingObserver {
       FailedReason.actionRequired =>
         'Open your distributor app and finish setting it up.',
       FailedReason.vapidRequired =>
-        "This distributor requires a feature Elephant doesn't support yet. "
+        "This server isn't set up for this distributor (it has no VAPID key). "
             'Try another one, such as ntfy.',
       FailedReason.internalError => 'The distributor reported an error.',
     };

@@ -18,6 +18,10 @@ type PushTarget struct {
 	ID       int64
 	UserID   string
 	Endpoint string
+
+	// P256dh and Auth are the Web Push keys, empty for a plain endpoint.
+	P256dh string
+	Auth   string
 }
 
 // Upsert stores an endpoint for a user, or refreshes it if it is already
@@ -53,6 +57,15 @@ func (r *PushRepository) Upsert(ctx context.Context, userID, endpoint string, ma
 	return tx.Commit(ctx)
 }
 
+// SetKeys stores the Web Push keys of one of a user's endpoints. Empty keys
+// make it a plain endpoint again.
+func (r *PushRepository) SetKeys(ctx context.Context, userID, endpoint, p256dh, auth string) error {
+	_, err := config.DB.Exec(ctx,
+		`UPDATE push_endpoints SET p256dh = $3, auth = $4 WHERE user_id = $1 AND endpoint = $2;`,
+		userID, endpoint, p256dh, auth)
+	return err
+}
+
 // Delete removes one of a user's endpoints. It reports whether one was removed.
 func (r *PushRepository) Delete(ctx context.Context, userID, endpoint string) (bool, error) {
 	tag, err := config.DB.Exec(ctx,
@@ -72,7 +85,7 @@ func (r *PushRepository) DeleteByID(ctx context.Context, id int64) error {
 // ListByUser returns every endpoint stored for a user.
 func (r *PushRepository) ListByUser(ctx context.Context, userID string) ([]PushTarget, error) {
 	rows, err := config.DB.Query(ctx,
-		`SELECT id, user_id::text, endpoint FROM push_endpoints WHERE user_id = $1::uuid ORDER BY id;`, userID)
+		`SELECT id, user_id::text, endpoint, p256dh, auth FROM push_endpoints WHERE user_id = $1::uuid ORDER BY id;`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -81,7 +94,7 @@ func (r *PushRepository) ListByUser(ctx context.Context, userID string) ([]PushT
 	var out []PushTarget
 	for rows.Next() {
 		var t PushTarget
-		if err := rows.Scan(&t.ID, &t.UserID, &t.Endpoint); err != nil {
+		if err := rows.Scan(&t.ID, &t.UserID, &t.Endpoint, &t.P256dh, &t.Auth); err != nil {
 			return nil, err
 		}
 		out = append(out, t)

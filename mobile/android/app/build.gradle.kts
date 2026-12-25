@@ -123,4 +123,8 @@ android.applicationVariants.configureEach {
 dependencies {
     // Needed by flutter_local_notifications (java.time on older Android versions).
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+
+    // Lets the app get pings through Google's push service itself, so no
+    // distributor app is needed. Contains no Google libraries.
+    implementation("org.unifiedpush.android:embedded-fcm-distributor:3.1.0")
 }

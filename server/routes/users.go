@@ -23,6 +23,7 @@ func UserRoute(router chi.Router) {
 	router.With(exportLimiter.Limit).Get("/me/export", controllers.HandleExportMe)
 	router.With(exportPageLimiter.Limit).Get("/me/export/messages", controllers.HandleExportMessages)
 	router.Post("/me/push", controllers.HandlePushRegister)
+	router.Get("/me/push/key", controllers.HandlePushKey)
 	router.Delete("/me/push", controllers.HandlePushUnregister)
 	router.Get("/me/chat-privacy", controllers.HandleListChatPrivacy)
 	router.Put("/me/chat-privacy/{userId}", controllers.HandleSetChatPrivacy)

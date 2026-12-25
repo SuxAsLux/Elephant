@@ -14,6 +14,20 @@ import (
 
 type pushEndpointReq struct {
 	Endpoint string `json:"endpoint"`
+
+	// The device's Web Push keys. Optional: without them it gets plain pings.
+	P256dh string `json:"p256dh"`
+	Auth   string `json:"auth"`
+}
+
+// HandlePushKey gives the app the public key to register for Web Push with.
+// It is empty when the server has none.
+func HandlePushKey(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(models.JSONResponse{
+		Success: true,
+		Data:    map[string]string{"public_key": services.Push.VapidPublicKey()},
+	})
 }
 
 // HandlePushRegister stores a UnifiedPush endpoint for the signed-in user.
@@ -45,7 +59,20 @@ func HandlePushRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := repository.NewPushRepository().Upsert(r.Context(), uid, req.Endpoint, services.MaxPushEndpointsPerUser); err != nil {
+	if req.P256dh != "" || req.Auth != "" {
+		if err := services.ValidatePushKeys(req.P256dh, req.Auth); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(models.JSONResponse{Success: false, Error: err.Error()})
+			return
+		}
+	}
+
+	repo := repository.NewPushRepository()
+	err := repo.Upsert(r.Context(), uid, req.Endpoint, services.MaxPushEndpointsPerUser)
+	if err == nil {
+		err = repo.SetKeys(r.Context(), uid, req.Endpoint, req.P256dh, req.Auth)
+	}
+	if err != nil {
 		log.Printf("push: could not store an endpoint: %v", err)
 		w.WriteHeader(http.StatusInternalServerError)
 		_ = json.NewEncoder(w).Encode(models.JSONResponse{Success: false, Error: "Failed to save push endpoint"})

@@ -10,6 +10,7 @@ class PushPrefs {
   static const _enabledAtKey = 'push_enabled_at';
   static const _showNamesKey = 'push_show_names';
   static const _endpointKey = 'push_endpoint';
+  static const _serverKeyKey = 'push_server_key';
   static const _lastNotifiedKey = 'push_last_notified';
   static const _missedCallsKey = 'push_missed_calls_notified';
 
@@ -56,6 +57,19 @@ class PushPrefs {
       await prefs.remove(_endpointKey);
     } else {
       await prefs.setString(_endpointKey, value);
+    }
+  }
+
+  /// The server's Web Push key, as of the last time it could be reached.
+  static Future<String?> serverKey() async =>
+      (await _prefs()).getString(_serverKeyKey);
+
+  static Future<void> setServerKey(String? value) async {
+    final prefs = await _prefs();
+    if (value == null) {
+      await prefs.remove(_serverKeyKey);
+    } else {
+      await prefs.setString(_serverKeyKey, value);
     }
   }
 

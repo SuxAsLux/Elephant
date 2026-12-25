@@ -349,8 +349,26 @@ class ApiService {
 
   // --- Push notifications (UnifiedPush) ---
 
-  Future<Response> registerPushEndpoint(String endpoint) =>
-      _dio.post("/users/me/push", data: {"endpoint": endpoint});
+  Future<Response> registerPushEndpoint(
+    String endpoint, {
+    String? p256dh,
+    String? auth,
+  }) => _dio.post(
+    "/users/me/push",
+    data: {"endpoint": endpoint, "p256dh": ?p256dh, "auth": ?auth},
+  );
+
+  /// The server's Web Push key, or null if it has none (or is older).
+  Future<String?> pushKey() async {
+    try {
+      final response = await _dio.get("/users/me/push/key");
+      final key = (response.data as Map)["data"]?["public_key"] as String?;
+      return key == null || key.isEmpty ? null : key;
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404) return null;
+      rethrow;
+    }
+  }
 
   Future<Response> removePushEndpoint(String endpoint) =>
       _dio.delete("/users/me/push", data: {"endpoint": endpoint});

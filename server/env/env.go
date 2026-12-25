@@ -83,6 +83,12 @@ var (
 	// addresses over plain HTTP, e.g. a self-hosted ntfy on your LAN. Default "false".
 	PUSH_ALLOW_PRIVATE_ENDPOINTS string
 
+	// VAPID_PRIVATE_KEY: turns on Web Push, which Google's push service needs
+	// (32 bytes, base64url). Changing it makes every app register again.
+	// VAPID_SUBJECT is a contact address or URL shown to the push service.
+	VAPID_PRIVATE_KEY string
+	VAPID_SUBJECT string
+
 	// APP_LINK_FINGERPRINTS: SHA-256 fingerprints (comma-separated) of the
 	// certificates Android app builds are signed with, published in
 	// /.well-known/assetlinks.json so https profile links open the app
@@ -157,6 +163,8 @@ func init() {
 	GROUP_E2EE_REQUIRED = getEnv("GROUP_E2EE_REQUIRED", "false")
 	MULTI_DEVICE = getEnv("MULTI_DEVICE", "false")
 	PUSH_ALLOW_PRIVATE_ENDPOINTS = getEnv("PUSH_ALLOW_PRIVATE_ENDPOINTS", "false")
+	VAPID_PRIVATE_KEY = getEnv("VAPID_PRIVATE_KEY", "")
+	VAPID_SUBJECT = getEnv("VAPID_SUBJECT", "https://github.com/CommandLineCoding/Elephant")
 	APP_LINK_FINGERPRINTS = getEnv("APP_LINK_FINGERPRINTS",
 		"ED:08:4D:C4:C9:06:E1:BB:75:13:80:32:81:2E:BE:0B:A2:2B:A7:8D:A7:3A:26:B8:69:D3:50:53:C0:AB:5F:1D")
 
